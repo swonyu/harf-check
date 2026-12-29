@@ -47,7 +47,18 @@ function Review({ lang, toggle }: { lang: Locale; toggle: () => void }) {
   const [client, setClient] = useState<AiConnect>()
   const connected = useConnectionBadge(client)
   const field = useRef<HTMLTextAreaElement>(null)
+  const focusAfterUpdate = useRef<'heading' | 'field' | null>(null)
   const dirty = drafts.size > 0 || lastExport !== files.target
+
+  // Move focus during the commit. A later animation frame could take it
+  // back from someone who has already started editing the next string.
+  useLayoutEffect(() => {
+    const destination = focusAfterUpdate.current
+    if (!destination) return
+    focusAfterUpdate.current = null
+    if (destination === 'field') field.current?.focus()
+    else document.querySelector<HTMLElement>('#key-name, .empty-editor h2')?.focus({ preventScroll: true })
+  })
 
   useLayoutEffect(() => {
     document.documentElement.lang = lang
@@ -138,7 +149,7 @@ function Review({ lang, toggle }: { lang: Locale; toggle: () => void }) {
       setId((rows[position + 1] ?? rows[0]).id)
     }
     setNotice(keep && draft === undefined ? t.reviewed : t.saved)
-    requestAnimationFrame(() => document.querySelector<HTMLElement>('#key-name, .empty-editor h2')?.focus({ preventScroll: true }))
+    focusAfterUpdate.current = 'heading'
   }
 
   function revertSave() {
@@ -178,7 +189,7 @@ function Review({ lang, toggle }: { lang: Locale; toggle: () => void }) {
     clearFilters()
     setId(drafts.keys().next().value ?? '')
     close()
-    requestAnimationFrame(() => field.current?.focus())
+    focusAfterUpdate.current = 'field'
   }
 
   const queueProps = {
@@ -253,6 +264,6 @@ function Review({ lang, toggle }: { lang: Locale; toggle: () => void }) {
       <Assistant onReady={setClient} close={close}
           pair={screen === 'suggest' && row ? { source: row.source, target: value } : undefined}
           example={files.sample && screen === 'suggest' && row ? examples.get(row.key) : undefined}
-          useEdit={text => { edit(text); close(); requestAnimationFrame(() => field.current?.focus()) }} />}
+          useEdit={text => { edit(text); close(); focusAfterUpdate.current = 'field' }} />}
   </>
 }

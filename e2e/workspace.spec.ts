@@ -207,3 +207,25 @@ test('shared origin web account is left alone and local samples remain usable', 
   await expect(page.locator('#translation')).toHaveValue('سيصل طلبك يوم {date}')
   expect(await page.evaluate(() => localStorage.getItem('aiconnect:web-account'))).toBe('synthetic-marker')
 })
+test('the next editor keeps focus when a reviewer moves there immediately after saving', async ({ page }) => {
+  await page.goto('/')
+  await page.locator('#translation').fill('سيصل طلبك يوم {date}')
+  // Focus the next field as soon as it appears, before the next animation frame.
+  await page.evaluate(() => {
+    const before = document.querySelector('#translation')
+    const observer = new MutationObserver(() => {
+      const next = document.querySelector<HTMLTextAreaElement>('#translation')
+      if (next && next !== before) {
+        observer.disconnect()
+        next.focus()
+      }
+    })
+    observer.observe(document.body, { childList: true, subtree: true })
+  })
+  await page.getByRole('button', { name: 'Save & next' }).click()
+  await expect(page.getByRole('heading', { name: 'delivery.instructions' })).toBeVisible()
+  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+  expect(await page.evaluate(() => document.activeElement?.id)).toBe('translation')
+  await page.keyboard.insertText('تعليمات التوصيل')
+  await expect(page.locator('#translation')).toHaveValue('تعليمات التوصيل')
+})
